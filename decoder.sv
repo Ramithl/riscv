@@ -1,7 +1,7 @@
 module decoder(
     input  logic [31:0] instruction,
     output logic [31:0] Uimm, Iimm, Simm, Bimm, Jimm,
-    output logic isALUreg, isALUimm, isBranch, isJALR, isAUIPC, isLUI, isLoad, isStore, isSYSTEM,
+    output logic isALUreg, isALUimm, isBranch ,isJAL, isJALR, isAUIPC, isLUI, isLoad, isStore, isSYSTEM,
     output logic [4:0] rs1Id, rs2Id, rdId,
     output logic [2:0] funct3,
     output logic [6:0] funct7
@@ -37,5 +37,7 @@ module decoder(
     assign func3 = instruction[14:12];
     assign func7 = instruction[31:25];
 
+    
+    
 
 endmodule
