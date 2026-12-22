@@ -5,8 +5,26 @@ module proc (
 
 
     reg [31:0] PC;
+    wire [31:0] nextPC;
     reg [31:0] instr;
     reg [31:0] MEM [0:255];
+
+    initial begin
+        // add x1, x0, x0
+        //                    rs2   rs1  add  rd  ALUREG
+        MEM[0] = 32'b0000000_00000_00000_000_00001_0110011;
+        // addi x1, x1, 1
+        //             imm         rs1  add  rd   ALUIMM
+        MEM[1] = 32'b000000000001_00001_000_00001_0010011;
+        //             imm         rs1   w   rd   LOAD
+        MEM[5] = 32'b000000000000_00001_010_00010_0000011;
+        // sw x2,0(x1)
+        //             imm   rs2   rs1   w   imm  STORE
+        MEM[6] = 32'b000000_00001_00010_010_00000_0100011;
+        // ebreak
+        //                                        SYSTEM
+        MEM[7] = 32'b000000000001_00000_000_00000_1110011;
+    end
 
     // state machine
     localparam FETCH_INSTR = 0;
@@ -22,6 +40,9 @@ module proc (
     // Write Back Signals
     wire        writeBackEn;
     wire [31:0] writeBackData;
+
+    // Branching
+    reg branchEn;
 
 
     // Component IOs
@@ -87,7 +108,7 @@ module proc (
                 EXECUTE: 
                 begin
                     if (!dec_o_isSYSTEM) begin
-                        PC <= PC + 4;
+                        PC <= nextPC;
                     end
                     state <= FETCH_INSTR;
                 end
@@ -105,6 +126,27 @@ module proc (
     end
 
     // CON-CURRENT ASSIGNMENTS
+    // Decoder
+    assign dec_i_instruction = instr;
+
+    // Branching
+    always @(*) begin
+        case (dec_o_funct3)
+            3'b000: branchEn = (rs1 == rs2);                      // BEQ                                  
+            3'b001: branchEn = (rs1 != rs2);                      // BNE                
+            3'b100: branchEn = ($signed(rs1) < $signed(rs2));     // BLT                                 
+            3'b101: branchEn = ($signed(rs1) >= $signed(rs2));    // BGE                                  
+            3'b110: branchEn = (rs1 < rs2);                       // BLTU        
+            3'b111: branchEn = (rs1 >= rs2);                      // BGEU                 
+            default: branchEn = 1'b0;
+        endcase
+    end
+
+    // Next PC (for Jumps)
+    assign nextPC = (dec_o_isBranch && branchEn) ? PC + dec_o_Bimm:
+                    dec_o_isJAL                  ? PC + dec_o_Jimm : 
+                    dec_o_isJALR                 ? rs1 + dec_o_Iimm : 
+                                                   PC + 4;
 
     // ALU
     assign alu_i_aluIn1 = rs1;
@@ -117,7 +159,7 @@ module proc (
 
     // Register write back
     assign writeBackData = alu_o_aluOut;
-    assign writeBackEn = (state == EXECUTE && (dec_o_isALUreg || dec_o_isALUimm));
+    assign writeBackEn = (state == EXECUTE && (dec_o_isALUreg || dec_o_isALUimm || dec_o_isJAL || dec_o_isJALR));
 
     // COMPONENT INSTANTIATION
     // Decoder
