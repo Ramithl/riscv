@@ -4,38 +4,72 @@ module proc (
 );
 
 
-    reg [31:0] PC;
+    reg [31:0] PC = '0;
     wire [31:0] nextPC;
     reg [31:0] instr;
     reg [31:0] MEM [0:255];
 
+`include "riscv_assembly.v"
+   
+//    initial begin
+//       PC = 0;
+//       ADD(x0,x0,x0);
+//       ADD(x1,x0,x0);
+//       ADDI(x1,x1,1);
+//       ADDI(x1,x1,1);
+//       ADDI(x1,x1,1);
+//       ADDI(x1,x1,1);
+//       ADD(x2,x1,x0);
+//       ADD(x3,x1,x2);
+//       SRLI(x3,x3,3);
+//       SLLI(x3,x3,31);
+//       SRAI(x3,x3,5);
+//       SRLI(x1,x3,26);
+//       EBREAK();
+//    end
+
+    // integer L0_=4;
+    // initial begin
+    //     ADD(x1,x0,x0);
+    //     Label(L0_);
+    //     ADDI(x1,x1,1);
+    //     JAL(x0,LabelRef(L0_));
+    //     EBREAK();
+    //     endASM();
+    // end
+
+    integer L0_ = 8;
     initial begin
-        // add x1, x0, x0
-        //                    rs2   rs1  add  rd  ALUREG
-        MEM[0] = 32'b0000000_00000_00000_000_00001_0110011;
-        // addi x1, x1, 1
-        //             imm         rs1  add  rd   ALUIMM
-        MEM[1] = 32'b000000000001_00001_000_00001_0010011;
-        //             imm         rs1   w   rd   LOAD
-        MEM[5] = 32'b000000000000_00001_010_00010_0000011;
-        // sw x2,0(x1)
-        //             imm   rs2   rs1   w   imm  STORE
-        MEM[6] = 32'b000000_00001_00010_010_00000_0100011;
-        // ebreak
-        //                                        SYSTEM
-        MEM[7] = 32'b000000000001_00000_000_00000_1110011;
+        ADD(x1,x0,x0);
+        ADDI(x2,x0,32);
+        Label(L0_);
+        ADDI(x1,x1,1);
+        BNE(x1, x2, LabelRef(L0_));
+        EBREAK();
+        endASM();
     end
 
-    // state machine
-    localparam FETCH_INSTR = 0;
-    localparam FETCH_REGS  = 1;
-    localparam EXECUTE     = 2;
-    reg[1:0] state = FETCH_INSTR;
+
+    // State Machine
+    typedef enum logic [1:0] {
+        FETCH_INSTR,
+        FETCH_REGS,
+        EXECUTE
+    } state_t;
+
+    state_t state;
 
     // Registers
     reg [31:0] regBank [0:31];
     reg [31:0] rs1;
     reg [31:0] rs2;
+
+    initial begin
+        integer     i;
+        for(i=0; i<32; ++i) begin
+        regBank[i] = 0;
+        end
+    end
 
     // Write Back Signals
     wire        writeBackEn;
@@ -81,8 +115,11 @@ module proc (
     always @(posedge clk) begin
 
         if (!resetn) begin
-            PC <= 0;
+            PC <= '0;
             state <= FETCH_INSTR;
+            instr <= 32'h0000_0000;
+            rs1 <= regBank[0];
+            rs2 <= regBank[0];
         end else begin
 
             // State Machine (START)
@@ -143,22 +180,27 @@ module proc (
     end
 
     // Next PC (for Jumps)
-    assign nextPC = (dec_o_isBranch && branchEn) ? PC + dec_o_Bimm:
-                    dec_o_isJAL                  ? PC + dec_o_Jimm : 
-                    dec_o_isJALR                 ? rs1 + dec_o_Iimm : 
-                                                   PC + 4;
+    assign nextPC = (dec_o_isBranch && branchEn)    ?   PC + dec_o_Bimm:
+                    dec_o_isJAL                     ?   PC + dec_o_Jimm : 
+                    dec_o_isJALR                    ?   rs1 + dec_o_Iimm : 
+                                                        PC + 4;
 
     // ALU
     assign alu_i_aluIn1 = rs1;
     assign alu_i_aluIn2 = dec_o_isALUreg ? rs2 : dec_o_Iimm;
-    assign alu_i_addOrSub = instr[5];
+    assign alu_i_addOrSub = instr[5]; // 0: Sub,   1: Add
     assign alu_i_func3 = dec_o_funct3;
     assign alu_i_func7 = dec_o_funct7;
     assign alu_i_shiftAmount = dec_o_isALUreg ? rs2[4:0] : instr[24:20];
 
 
     // Register write back
-    assign writeBackData = alu_o_aluOut;
+    assign writeBackData =  (dec_o_isJAL || dec_o_isJALR)   ?   (PC + 4) : 
+                            (dec_o_isLUI)                   ?   dec_o_Uimm :
+                            (dec_o_isAUIPC)                 ?   (PC + dec_o_Uimm) :
+                                                                alu_o_aluOut;
+
+                                                                
     assign writeBackEn = (state == EXECUTE && (dec_o_isALUreg || dec_o_isALUimm || dec_o_isJAL || dec_o_isJALR));
 
     // COMPONENT INSTANTIATION

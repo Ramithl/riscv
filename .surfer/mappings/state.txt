@@ -1,0 +1,5 @@
+Name = Processor State
+Bits = 2
+0 FETCH_INSTR
+1 FETCH_REGS
+2 EXECUTE

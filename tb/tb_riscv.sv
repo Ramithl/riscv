@@ -5,7 +5,10 @@ module tb;
     reg clk = 0;
     reg resetn = 0;
 
-    always #5 clk = ~clk;
+    initial begin
+        #0 clk = 1;
+        forever #5 clk = ~clk;
+    end
 
     proc dut (
         .clk(clk),
@@ -21,7 +24,7 @@ module tb;
             $dumpvars(0, dut.MEM[i]);
 
         #50 resetn = 1;
-        #100 $finish(0);
+        #500 $finish(0);
     end
 
     

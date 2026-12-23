@@ -34,8 +34,8 @@ module decoder(
     assign rdId  = instruction[11:7];
 
     // Function
-    assign func3 = instruction[14:12];
-    assign func7 = instruction[31:25];
+    assign funct3 = instruction[14:12];
+    assign funct7 = instruction[31:25];
 
     
     
