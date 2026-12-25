@@ -15,6 +15,12 @@ module tb;
         .resetn(resetn)
     );
 
+    wire [31:0] x0 = dut.regBank[0];
+    wire [31:0] x1 = dut.regBank[1];
+    wire [31:0] x2 = dut.regBank[2];
+    wire [31:0] x3 = dut.regBank[3];
+    wire [31:0] x4 = dut.regBank[4];
+
     initial begin
         $dumpfile("wave.vcd");
         $dumpvars(0, tb);
@@ -24,7 +30,7 @@ module tb;
             $dumpvars(0, dut.MEM[i]);
 
         #50 resetn = 1;
-        #500 $finish(0);
+        #5000 $finish(0);
     end
 
     

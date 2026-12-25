@@ -9,50 +9,12 @@ module proc (
     reg [31:0] instr;
     reg [31:0] MEM [0:255];
 
-`include "riscv_assembly.v"
-   
-//    initial begin
-//       PC = 0;
-//       ADD(x0,x0,x0);
-//       ADD(x1,x0,x0);
-//       ADDI(x1,x1,1);
-//       ADDI(x1,x1,1);
-//       ADDI(x1,x1,1);
-//       ADDI(x1,x1,1);
-//       ADD(x2,x1,x0);
-//       ADD(x3,x1,x2);
-//       SRLI(x3,x3,3);
-//       SLLI(x3,x3,31);
-//       SRAI(x3,x3,5);
-//       SRLI(x1,x3,26);
-//       EBREAK();
-//    end
-
-    // integer L0_=4;
-    // initial begin
-    //     ADD(x1,x0,x0);
-    //     Label(L0_);
-    //     ADDI(x1,x1,1);
-    //     JAL(x0,LabelRef(L0_));
-    //     EBREAK();
-    //     endASM();
-    // end
-
-    integer L0_ = 8;
-    initial begin
-        ADD(x1,x0,x0);
-        ADDI(x2,x0,32);
-        Label(L0_);
-        ADDI(x1,x1,1);
-        BNE(x1, x2, LabelRef(L0_));
-        EBREAK();
-        endASM();
-    end
 
 
     // State Machine
     typedef enum logic [1:0] {
         FETCH_INSTR,
+        WAIT_INSTR,
         FETCH_REGS,
         EXECUTE
     } state_t;
@@ -108,7 +70,13 @@ module proc (
     wire [6:0]  alu_i_func7;      
     wire        alu_i_addOrSub;   
     wire [4:0]  alu_i_shiftAmount;
-    wire [31:0] alu_o_aluOut;     
+    wire [31:0] alu_o_aluOut;    
+
+
+    // MAIN MEMORY (For now we put it in the main block)
+    wire [31:0] mem_i_raddr;
+    wire [31:0] mem_o_rddata; 
+    wire mem_i_rdstrb;
     
 
     // MAIN BlOCK
@@ -127,7 +95,13 @@ module proc (
 
                 FETCH_INSTR: 
                 begin
-                    instr <= MEM[PC[31:2]];
+                    state <= WAIT_INSTR;
+                end
+
+
+                WAIT_INSTR:
+                begin
+                    instr <= mem_o_rddata;
                     state <= FETCH_REGS;
                 end
 
@@ -179,6 +153,10 @@ module proc (
         endcase
     end
 
+    // Memory
+    assign mem_i_raddr = PC;
+    assign mem_i_rdstrb = (state == FETCH_INSTR);
+
     // Next PC (for Jumps)
     assign nextPC = (dec_o_isBranch && branchEn)    ?   PC + dec_o_Bimm:
                     dec_o_isJAL                     ?   PC + dec_o_Jimm : 
@@ -200,7 +178,7 @@ module proc (
                             (dec_o_isAUIPC)                 ?   (PC + dec_o_Uimm) :
                                                                 alu_o_aluOut;
 
-                                                                
+
     assign writeBackEn = (state == EXECUTE && (dec_o_isALUreg || dec_o_isALUimm || dec_o_isJAL || dec_o_isJALR));
 
     // COMPONENT INSTANTIATION
@@ -238,6 +216,15 @@ module proc (
         .shiftAmount (alu_i_shiftAmount ),
         .aluOut      (alu_o_aluOut      )
     );
+
+
+    mem i_mem(
+        .clk    (clk    ),
+        .raddr  (mem_i_raddr  ),
+        .rddata (mem_o_rddata ),
+        .rstrb  (mem_i_rdstrb )
+    );
+    
     
     
 
